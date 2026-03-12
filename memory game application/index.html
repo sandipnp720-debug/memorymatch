@@ -1,0 +1,307 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Memory Match Game</title>
+
+<style>
+*{
+  box-sizing:border-box;
+  font-family:Arial;
+}
+
+body{
+  margin:0;
+  min-height:100vh;
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  background:linear-gradient(135deg,#1e3c72,#2a5298);
+  color:white;
+}
+
+.container{
+  background:rgba(255,255,255,0.1);
+  padding:20px;
+  border-radius:16px;
+  width:330px;
+  text-align:center;
+  position:relative;
+}
+
+.stats{
+  display:flex;
+  justify-content:space-between;
+  margin-bottom:15px;
+  background:rgba(0,0,0,0.25);
+  padding:10px;
+  border-radius:10px;
+  font-size:14px;
+}
+
+.game{
+  display:grid;
+  grid-template-columns:repeat(3,1fr); /* 3 columns */
+  gap:10px;
+  justify-items:center;
+}
+
+.card{
+  width:90px;
+  height:90px;
+  perspective:800px;
+  cursor:pointer;
+}
+
+.card-inner{
+  width:100%;
+  height:100%;
+  position:relative;
+  transform-style:preserve-3d;
+  transition:transform 0.6s;
+}
+
+.card.flipped .card-inner{
+  transform:rotateY(180deg);
+}
+
+.card-face{
+  position:absolute;
+  width:100%;
+  height:100%;
+  backface-visibility:hidden;
+  border-radius:10px;
+}
+
+.card-front{
+  background: url('images/card-back.PNG') center/cover no-repeat; /* patterned back */
+}
+
+.card-back{
+  transform:rotateY(180deg);
+}
+
+.card-back img{
+  width:100%;
+  height:100%;
+  object-fit:cover;
+  border-radius:10px;
+}
+
+.card.matched{
+  outline:3px solid #22c55e;
+}
+
+button{
+  margin-top:15px;
+  padding:8px 18px;
+  border:none;
+  border-radius:20px;
+  background:#22c55e;
+  color:white;
+  cursor:pointer;
+}
+
+/* Congratulation Overlay */
+#congratsOverlay{
+  position:absolute;
+  top:0;
+  left:0;
+  width:100%;
+  height:100%;
+  background: rgba(0,0,0,0.85);
+  display:flex;
+  justify-content:center;
+  align-items:center;
+  border-radius:16px;
+  z-index:100;
+  display:none;
+}
+
+#congratsOverlay .overlay-content{
+  text-align:center;
+  color:#fff;
+}
+
+#congratsOverlay button{
+  margin-top:15px;
+  padding:10px 20px;
+  border:none;
+  border-radius:20px;
+  background:#22c55e;
+  color:white;
+  cursor:pointer;
+  font-size:16px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+
+<h2>Memory Match</h2>
+
+<div class="stats">
+  <div>⏱ Time: <span id="time">0</span>s</div>
+  <div>🎯 Moves: <span id="moves">0</span></div>
+  <div>✅ Right: <span id="right">0</span></div>
+</div>
+
+<div class="game" id="game"></div>
+
+<button onclick="restartGame()">Restart</button>
+
+<!-- Winning Sound -->
+<audio id="winSound" src="win.mp3"></audio>
+
+<!-- Congratulation Overlay -->
+<div id="congratsOverlay">
+  <div class="overlay-content">
+    <h2>🎉 Congratulations! 🎉</h2>
+    <p>You matched all pairs!</p>
+    <button onclick="closeCongrats()">Play Again</button>
+  </div>
+</div>
+
+</div>
+
+<script>
+// 6 images for 12 cards
+const images=[
+  'images/photo1.webp',
+  'images/photo2.jfif',
+  'images/photo3.jfif',
+  'images/photo4.jfif',
+  'images/photo5.jpg',
+  'images/photo6.jpg'
+];
+
+const game=document.getElementById("game");
+
+let firstCard=null;
+let secondCard=null;
+let lock=false;
+
+let moves=0;
+let right=0;
+let time=0;
+let timer=null;
+let gameStarted=false;
+
+function shuffle(arr){
+  return arr.sort(()=>Math.random()-0.5);
+}
+
+function startTimer(){
+  timer=setInterval(()=>{
+    time++;
+    document.getElementById("time").innerText=time;
+  },1000);
+}
+
+function createBoard(){
+  game.innerHTML="";
+  const cardImages=shuffle([...images,...images]); // 6 images × 2 = 12 cards
+
+  cardImages.forEach((src)=>{
+    const card=document.createElement("div");
+    card.className="card";
+    card.innerHTML=`
+      <div class="card-inner">
+        <div class="card-face card-front"></div> <!-- patterned card back -->
+        <div class="card-face card-back">
+          <img src="${src}">
+        </div>
+      </div>
+    `;
+    card.addEventListener("click",()=>flip(card));
+    game.appendChild(card);
+  });
+}
+
+function flip(card){
+  if(lock || card===firstCard || card.classList.contains("matched")) return;
+
+  if(!gameStarted){
+    startTimer();
+    gameStarted=true;
+  }
+
+  card.classList.add("flipped");
+
+  if(!firstCard){
+    firstCard=card;
+    return;
+  }
+
+  secondCard=card;
+
+  moves++;
+  document.getElementById("moves").innerText=moves;
+
+  checkMatch();
+}
+
+function checkMatch(){
+  const img1=firstCard.querySelector("img").src;
+  const img2=secondCard.querySelector("img").src;
+
+  if(img1===img2){
+    firstCard.classList.add("matched");
+    secondCard.classList.add("matched");
+
+    right++;
+    document.getElementById("right").innerText=right;
+
+    if(right === images.length){ // all 6 matches
+      clearInterval(timer);
+      document.getElementById("winSound").play();
+      document.getElementById("congratsOverlay").style.display = "flex";
+    }
+
+    reset();
+  } else {
+    lock=true;
+    setTimeout(()=>{
+      firstCard.classList.remove("flipped");
+      secondCard.classList.remove("flipped");
+      reset();
+    },800);
+  }
+}
+
+function reset(){
+  firstCard=null;
+  secondCard=null;
+  lock=false;
+}
+
+function restartGame(){
+  clearInterval(timer);
+  moves=0;
+  right=0;
+  time=0;
+  gameStarted=false;
+
+  document.getElementById("moves").innerText=0;
+  document.getElementById("right").innerText=0;
+  document.getElementById("time").innerText=0;
+
+  document.getElementById("congratsOverlay").style.display="none";
+
+  createBoard();
+}
+
+function closeCongrats(){
+  document.getElementById("congratsOverlay").style.display="none";
+  restartGame();
+}
+
+// Initialize board
+createBoard();
+</script>
+
+</body>
+</html>
